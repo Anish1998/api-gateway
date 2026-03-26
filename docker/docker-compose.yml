@@ -1,0 +1,52 @@
+version: "3.9"
+
+services:
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: apigateway-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: apigateway
+      POSTGRES_USER: apigateway
+      POSTGRES_PASSWORD: apigateway
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U apigateway -d apigateway"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api-gateway:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: apigateway-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/apigateway
+      DB_USERNAME: apigateway
+      DB_PASSWORD: apigateway
+      JWT_SECRET: ${JWT_SECRET:-bXlTdXBlclNlY3JldEtleVRoYXRJc0xvbmdFbm91Z2hGb3JIUZE=}
+      JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-3600000}
+      RATE_LIMIT_ENABLED: "true"
+      RATE_LIMIT_CAPACITY: "100"
+      SPRING_PROFILES_ACTIVE: "prod"
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health | grep -q 'UP'"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+volumes:
+  postgres_data:
+    driver: local
